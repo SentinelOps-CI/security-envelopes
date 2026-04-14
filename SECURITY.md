@@ -1,164 +1,82 @@
 # Security Policy
 
-## Supported Versions
+## Supply chain
 
-Security updates are provided for the following versions:
+- **Rust**: `Cargo.lock` is committed for reproducible builds. Run `cargo audit` and `cargo deny` locally; CI runs them in [`ci-rust.yml`](.github/workflows/ci-rust.yml), with a scheduled pass in [`ci-security.yml`](.github/workflows/ci-security.yml).
+- **SBOM**: The [`ci-sbom.yml`](.github/workflows/ci-sbom.yml) workflow (Anchore SBOM Action, CycloneDX JSON artifact) runs on pushes to `main` and can be triggered manually.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 1.0.x   | :white_check_mark: |
-| < 1.0   | :x:                |
+## Supported versions
 
-## Reporting a Vulnerability
+Security fixes are aimed at current `main` and recent release tags. Older lines may not receive backports; ask maintainers if you depend on a specific tag.
 
-We take security vulnerabilities seriously. If you discover a security issue, please follow these steps:
+## Reporting a vulnerability
 
-### **DO NOT** create a public GitHub issue for security vulnerabilities.
+We take security issues seriously.
 
-### Private Reporting Process
+### Do not file a public GitHub issue for undisclosed vulnerabilities
 
-1. **Email us directly** at `security@security-envelopes.org`
-2. **Include detailed information**:
-   - Description of the vulnerability
+### How to report privately
+
+1. Email **security@security-envelopes.org** (if that address is not yet active for your fork, use the repository’s private security advisory flow on GitHub if available).
+2. Include:
+   - Short description and impact
    - Steps to reproduce
-   - Potential impact assessment
-   - Suggested fix (if available)
-   - Your contact information
+   - Affected component(s) and versions
+   - Optional patch or mitigation ideas
+   - Contact for follow-up
 
-### What to Include in Your Report
+### What we will do
 
-- **Vulnerability Type**: CVE category (if applicable)
-- **Affected Component**: Which part of the system is affected
-- **Severity**: Critical, High, Medium, or Low
-- **Proof of Concept**: Code or steps to reproduce
-- **Impact Assessment**: Potential consequences
-- **Suggested Mitigation**: How you think it should be fixed
+- Acknowledge receipt as soon as practical
+- Work toward a fix and coordinated disclosure timeline with you
+- Credit you in release notes if you want
 
-### Response Timeline
+Exact response times depend on severity and maintainer availability; critical issues are prioritized.
 
-- **Initial Response**: Within 24 hours
-- **Assessment**: Within 3-5 business days
-- **Fix Development**: Depends on complexity and severity
-- **Public Disclosure**: Coordinated with security team
+## Security measures (current direction)
 
-## Security Measures
+### Formal methods
 
-### Formal Verification
+Core behavior is modeled in **Lean 4** under `Spec/`. Proofs and coverage grow over time; treat the formal layer as an evolving guarantee, not a blanket “everything is proven” claim.
 
-All critical security components are formally verified using Lean 4:
+### Automation
 
-- **RBAC Engine**: Mathematically proven soundness and completeness
-- **Multi-Tenant Isolation**: Formal proofs of isolation invariants
-- **Remote Attestation**: Cryptographic correctness verification
-- **Policy Evaluation**: Termination and consistency guarantees
+- **Static analysis**: Clippy with warnings denied; CodeQL for Rust ([`codeql.yml`](.github/workflows/codeql.yml)).
+- **Dependencies**: `cargo audit`, `cargo deny` in CI.
+- **SBOM**: See supply chain section above.
 
-### Security Testing
+### Cryptography and protocols
 
-- **Static Analysis**: Automated security scanning
-- **Dynamic Analysis**: Fuzzing and penetration testing
-- **Dependency Scanning**: Regular vulnerability assessment
-- **Chaos Testing**: Jepsen framework for distributed systems
-- **OWASP Compliance**: Complete test suite validation
+The engine and specs aim to use standard algorithms (for example Ed25519, SHA-256, AES-GCM) where applicable. Exact algorithms and wire formats are defined in code and specs; verify against your deployment before relying on compliance claims.
 
-### Cryptographic Standards
+### Code quality
 
-- **Ed25519**: Digital signatures for policy integrity
-- **SHA-256**: Hash functions for artifact verification
-- **AES-256-GCM**: Authenticated encryption for sensitive data
-- **TLS 1.3**: Transport security with forward secrecy
-- **NIST P-384**: Attestation signatures with quantum resistance
+Rust code should minimize `unsafe` and follow review for any new `unsafe` blocks. Validate untrusted inputs at trust boundaries (policy loading, WASM, network-facing paths).
 
-### Code Quality
+## Security best practices
 
-- **Memory Safety**: Zero unsafe code in Rust components
-- **Type Safety**: Comprehensive type checking across languages
-- **Error Handling**: Robust error management and recovery
-- **Input Validation**: Strict input sanitization and validation
-- **Resource Management**: Proper cleanup and resource limits
+### Contributors
 
-## Security Best Practices
+1. Never commit secrets, tokens, or production keys.
+2. Prefer least privilege in examples and tests.
+3. Keep dependencies intentional; run audit/deny when changing lockfiles.
 
-### For Contributors
+### Users and operators
 
-1. **Never commit secrets** or sensitive data
-2. **Use secure coding practices** in all languages
-3. **Follow the principle of least privilege**
-4. **Validate all inputs** and sanitize outputs
-5. **Use secure defaults** for all configurations
-6. **Implement proper error handling** without information leakage
-7. **Follow secure dependency management** practices
+1. Pin versions and verify artifacts (hashes, signatures) for your environment.
+2. Apply updates from trusted sources.
+3. Harden runtime (TLS, keys, access control) for your threat model.
 
-### For Users
+## Vulnerability handling
 
-1. **Keep dependencies updated** to latest secure versions
-2. **Use strong cryptographic keys** for signing
-3. **Implement proper access controls** in your deployments
-4. **Monitor for security updates** and apply promptly
-5. **Follow security hardening guides** for your environment
-6. **Use secure communication channels** for sensitive operations
-7. **Implement proper logging** and monitoring
+- **Triage**: Reports are assessed for severity and exploitability.
+- **Fixes**: Land on `main` and are described in release notes; use tagged releases for production tracking.
+- **Disclosure**: Prefer coordinated disclosure with the reporter.
 
-## Security Architecture
+## Compliance and standards
 
-### Defense in Depth
-
-- **Formal Verification**: Mathematical proofs of security properties
-- **Cryptographic Protection**: End-to-end encryption and signing
-- **Access Control**: Multi-layer authorization and authentication
-- **Isolation**: Complete tenant and namespace separation
-- **Monitoring**: Comprehensive audit trails and anomaly detection
-- **Incident Response**: Automated detection and response capabilities
-
-### Security Layers
-
-1. **Application Layer**: Formal verification and secure coding
-2. **Transport Layer**: TLS 1.3 and secure communication
-3. **Data Layer**: Encryption at rest and in transit
-4. **Infrastructure Layer**: Secure deployment and runtime
-5. **Process Layer**: Security policies and procedures
-
-## Vulnerability Management
-
-### Vulnerability Assessment
-
-- **Regular Security Audits**: Internal and external assessments
-- **Dependency Scanning**: Automated vulnerability detection
-- **Penetration Testing**: Regular security testing
-- **Code Review**: Security-focused code review process
-- **Threat Modeling**: Systematic threat analysis
-
-### Patch Management
-
-- **Critical Vulnerabilities**: Immediate patches within 24 hours
-- **High Severity**: Patches within 72 hours
-- **Medium Severity**: Patches within 1 week
-- **Low Severity**: Patches within 1 month
-
-### Disclosure Policy
-
-- **Coordinated Disclosure**: Work with security researchers
-- **CVE Assignment**: Request CVEs for confirmed vulnerabilities
-- **Public Announcements**: Clear communication of security updates
-- **Patch Notes**: Detailed information about security fixes
-
-## Compliance and Standards
-
-### Standards Compliance
-
-- **SOC 2 Type II**: Security controls and audit trails
-- **ISO 27001**: Information security management
-- **NIST Cybersecurity Framework**: Risk management
-- **OWASP Top 10**: Web application security
-- **CWE/SANS Top 25**: Most dangerous software weaknesses
-
-### Regulatory Compliance
-
-- **GDPR**: Data protection and privacy
-- **HIPAA**: Healthcare data security
-- **PCI DSS**: Payment card industry security
-- **FedRAMP**: Federal risk and authorization
-- **SOX**: Financial reporting security
+This repository is a **software project**, not a certified compliance program. If you need SOC 2, ISO 27001, GDPR, HIPAA, PCI, or similar assurances, you must map controls to **your** deployment, processes, and legal obligations. Do not infer certifications from this document alone.
 
 ## Acknowledgments
 
-We thank the security research community for their contributions to making Security Envelopes more secure. Security researchers who responsibly disclose vulnerabilities will be acknowledged in our security hall of fame.
+Thanks to everyone who reports issues responsibly. Researchers who disclose in good faith can be credited in release notes or a security acknowledgments section, by agreement.

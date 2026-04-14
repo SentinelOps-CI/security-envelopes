@@ -1,36 +1,33 @@
-# Scripts Directory
+# Scripts directory
 
-This directory contains utility scripts for the Security Envelopes project.
+Utility scripts for the Security Envelopes project.
 
-## Policy Linter
+## Policy linter
 
-The `policy_lint.py` script validates YAML policy files for structural correctness, security properties, and compliance with the Security Envelopes format.
+`policy_lint.py` validates YAML policy files for structural correctness and basic consistency with the Security Envelopes policy shape.
 
 ### Usage
 
 ```bash
-# Lint all policy files in examples directory
+# Lint example policies
 python scripts/policy_lint.py examples/*/policy.yaml
 
 # Lint specific files
 python scripts/policy_lint.py examples/01_simple_rbac/policy.yaml
 
-# Strict mode (treats warnings as errors)
+# Strict mode (warnings fail the run)
 python scripts/policy_lint.py examples/*/policy.yaml --strict
 ```
 
 ### Features
 
-- **YAML Syntax Validation**: Ensures valid YAML structure
-- **Policy Structure Validation**: Checks required fields and format
-- **Security Property Validation**: Identifies potential security issues
-- **Role and Permission Validation**: Validates RBAC structure
-- **Assignment Validation**: Ensures proper role assignments
-- **Metadata Validation**: Checks policy metadata completeness
+- YAML syntax checks
+- Required fields and shape for policies used in examples
+- RBAC-oriented checks (roles, assignments) where applicable
 
-### Policy Format
+### Policy shape (illustrative)
 
-The linter expects policies to follow this structure:
+The linter expects policies similar to:
 
 ```yaml
 version: "1.0"
@@ -55,11 +52,11 @@ assignments:
       key: "value"
 ```
 
-### Error Types
+### Severity
 
-- **Errors**: Critical issues that must be fixed
-- **Warnings**: Best practice recommendations
+- **Errors**: must be fixed for a clean run
+- **Warnings**: reported; `--strict` turns warnings into failures
 
-### Integration
+### CI
 
-The policy linter is integrated into the CI/CD pipeline via `.github/workflows/policy-lint.yml` and runs on every push and pull request.
+Runs via [`.github/workflows/policy-lint.yml`](../.github/workflows/policy-lint.yml) on pushes and pull requests that touch relevant paths.

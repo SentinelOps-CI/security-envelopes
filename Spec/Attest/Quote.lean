@@ -19,7 +19,6 @@ and AMD SEV-SNP attestation.
 - Signature Soundness: Cryptographic proof correctness
 -/
 
-import Mathlib.Data.ByteArray
 import Mathlib.Data.Nat.Basic
 import Mathlib.Data.String.Basic
 import Mathlib.Logic.Basic

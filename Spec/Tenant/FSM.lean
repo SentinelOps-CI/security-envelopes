@@ -27,7 +27,7 @@ import Mathlib.Data.String.Basic
 namespace Tenant
 
 /-- A tenant represents an isolated resource boundary -/
-structure Tenant where
+structure TenantRow where
   id : String
   name : String
   created_at : Nat -- Unix timestamp
@@ -42,7 +42,7 @@ inductive TenantStatus where
   deriving DecidableEq, Repr
 
 /-- A namespace is a resource container within a tenant -/
-structure Namespace where
+structure NamespaceRow where
   id : String
   tenant_id : String
   name : String
@@ -82,17 +82,17 @@ structure ResourceUsage where
 
 /-- Resource operation types -/
 inductive ResourceOperation where
-  | create (namespace_id : String) (resource_type : ResourceType) : ResourceOperation
-  | read (namespace_id : String) (resource_id : String) : ResourceOperation
-  | write (namespace_id : String) (resource_id : String) : ResourceOperation
-  | delete (namespace_id : String) (resource_id : String) : ResourceOperation
-  | list (namespace_id : String) : ResourceOperation
+  | create (nsId : String) (resType : ResourceType) : ResourceOperation
+  | read (nsId : String) (resource_id : String) : ResourceOperation
+  | write (nsId : String) (resource_id : String) : ResourceOperation
+  | delete (nsId : String) (resource_id : String) : ResourceOperation
+  | list (nsId : String) : ResourceOperation
   deriving DecidableEq, Repr
 
 /-- FSM state representing the multi-tenant system -/
 structure TenantState where
-  tenants : List Tenant
-  namespaces : List Namespace
+  tenants : List TenantRow
+  namespaces : List NamespaceRow
   usage : List (String × ResourceUsage) -- Namespace ID × Usage
   operations : List (String × ResourceOperation) -- Tenant ID × Operation
   deriving DecidableEq, Repr
@@ -106,56 +106,42 @@ inductive TenantEvent where
   | resource_operation (tenant_id : String) (operation : ResourceOperation) : TenantEvent
   deriving DecidableEq, Repr
 
-/-- Helper functions for tenants -/
-namespace Tenant
-
-/-- Check if a tenant is active -/
-def isActive (tenant : Tenant) : Bool :=
+/-- Helper functions for tenants (avoid nested `namespace Tenant` / `namespace Namespace` name clashes) -/
+def tenantIsActive (tenant : TenantRow) : Bool :=
   tenant.status == TenantStatus.active
 
-/-- Check if a tenant exists in a state -/
-def exists (state : TenantState) (tenant_id : String) : Bool :=
+def tenantExists (state : TenantState) (tenant_id : String) : Bool :=
   state.tenants.any (fun t => t.id == tenant_id)
 
-/-- Get a tenant by ID -/
-def get (state : TenantState) (tenant_id : String) : Option Tenant :=
+def getTenant (state : TenantState) (tenant_id : String) : Option TenantRow :=
   state.tenants.find? (fun t => t.id == tenant_id)
 
-/-- Get all active tenants -/
-def getActive (state : TenantState) : List Tenant :=
-  state.tenants.filter (fun t => t.isActive)
+def getActiveTenants (state : TenantState) : List TenantRow :=
+  state.tenants.filter (fun t => tenantIsActive t)
 
-end Tenant
+namespace NamespaceApi
 
-/-- Helper functions for namespaces -/
-namespace Namespace
+def belongsTo (ns : NamespaceRow) (tenant_id : String) : Bool :=
+  ns.tenant_id == tenant_id
 
-/-- Check if a namespace belongs to a tenant -/
-def belongsTo (namespace : Namespace) (tenant_id : String) : Bool :=
-  namespace.tenant_id == tenant_id
+def getForTenant (state : TenantState) (tenant_id : String) : List NamespaceRow :=
+  state.namespaces.filter (fun ns => NamespaceApi.belongsTo ns tenant_id)
 
-/-- Get all namespaces for a tenant -/
-def getForTenant (state : TenantState) (tenant_id : String) : List Namespace :=
-  state.namespaces.filter (fun ns => ns.belongsTo tenant_id)
-
-/-- Check if a namespace exists -/
-def exists (state : TenantState) (namespace_id : String) : Bool :=
+def namespaceExists (state : TenantState) (namespace_id : String) : Bool :=
   state.namespaces.any (fun ns => ns.id == namespace_id)
 
-/-- Get a namespace by ID -/
-def get (state : TenantState) (namespace_id : String) : Option Namespace :=
+def getNamespace (state : TenantState) (namespace_id : String) : Option NamespaceRow :=
   state.namespaces.find? (fun ns => ns.id == namespace_id)
 
-/-- Check if a namespace belongs to an active tenant -/
 def belongsToActiveTenant (state : TenantState) (namespace_id : String) : Bool :=
   match state.namespaces.find? (fun ns => ns.id == namespace_id) with
   | some ns =>
     match state.tenants.find? (fun t => t.id == ns.tenant_id) with
-    | some tenant => tenant.isActive
+    | some tenant => tenantIsActive tenant
     | none => false
   | none => false
 
-end Namespace
+end NamespaceApi
 
 /-- Helper functions for resource usage -/
 namespace ResourceUsage
@@ -204,10 +190,10 @@ end ResourceUsage
 def transition (state : TenantState) (event : TenantEvent) : Option TenantState :=
   match event with
   | TenantEvent.create_tenant tenant_id name =>
-    if Tenant.exists state tenant_id then
+    if tenantExists state tenant_id then
       none -- Tenant already exists
     else
-      let new_tenant : Tenant :=
+      let new_tenant : TenantRow :=
         { id := tenant_id
           name := name
           created_at := 0 -- In practice, get current timestamp
@@ -215,7 +201,7 @@ def transition (state : TenantState) (event : TenantEvent) : Option TenantState 
       some { state with tenants := new_tenant :: state.tenants }
 
   | TenantEvent.suspend_tenant tenant_id =>
-    match Tenant.get state tenant_id with
+    match getTenant state tenant_id with
     | some tenant =>
       let updated_tenant := { tenant with status := TenantStatus.suspended }
       let updated_tenants := state.tenants.map (fun t =>
@@ -224,7 +210,7 @@ def transition (state : TenantState) (event : TenantEvent) : Option TenantState 
     | none => none -- Tenant doesn't exist
 
   | TenantEvent.delete_tenant tenant_id =>
-    match Tenant.get state tenant_id with
+    match getTenant state tenant_id with
     | some tenant =>
       let updated_tenant := { tenant with status := TenantStatus.deleted }
       let updated_tenants := state.tenants.map (fun t =>
@@ -232,7 +218,7 @@ def transition (state : TenantState) (event : TenantEvent) : Option TenantState 
       -- Also remove all namespaces for this tenant
       let remaining_namespaces := state.namespaces.filter (fun ns => ns.tenant_id != tenant_id)
       let remaining_usage := state.usage.filter (fun (ns_id, _) =>
-        match Namespace.get state ns_id with
+        match NamespaceApi.getNamespace state ns_id with
         | some ns => ns.tenant_id != tenant_id
         | none => false)
       some { state with
@@ -242,12 +228,12 @@ def transition (state : TenantState) (event : TenantEvent) : Option TenantState 
     | none => none -- Tenant doesn't exist
 
   | TenantEvent.create_namespace tenant_id namespace_id name resource_type quota =>
-    if !Tenant.exists state tenant_id then
+    if !tenantExists state tenant_id then
       none -- Tenant doesn't exist
-    else if Namespace.exists state namespace_id then
+    else if NamespaceApi.namespaceExists state namespace_id then
       none -- Namespace already exists
     else
-      let new_namespace : Namespace :=
+      let new_namespace : NamespaceRow :=
         { id := namespace_id
           tenant_id := tenant_id
           name := name
@@ -261,45 +247,45 @@ def transition (state : TenantState) (event : TenantEvent) : Option TenantState 
 
   | TenantEvent.resource_operation tenant_id operation =>
     -- Check if tenant exists and is active
-    match Tenant.get state tenant_id with
+    match getTenant state tenant_id with
     | some tenant =>
-      if !tenant.isActive then
+      if !tenantIsActive tenant then
         none -- Tenant is not active
       else
         -- Check if operation is allowed for this tenant
         match operation with
-        | ResourceOperation.create namespace_id resource_type =>
-          if !Namespace.belongsToActiveTenant state namespace_id then
+        | ResourceOperation.create nsId resType =>
+          if !NamespaceApi.belongsToActiveTenant state nsId then
             none -- Namespace doesn't belong to active tenant
           else
             -- Check quota before allowing operation
-            match Namespace.get state namespace_id with
-            | some namespace =>
-              let current_usage := ResourceUsage.getForNamespace state namespace_id
+            match NamespaceApi.getNamespace state nsId with
+            | some ns =>
+              let current_usage := ResourceUsage.getForNamespace state nsId
               let new_usage := ResourceUsage.add current_usage (ResourceUsage.empty) -- Simplified
-              if ResourceUsage.withinQuota new_usage namespace.quota then
-                let updated_state := ResourceUsage.updateForNamespace state namespace_id new_usage
+              if ResourceUsage.withinQuota new_usage ns.quota then
+                let updated_state := ResourceUsage.updateForNamespace state nsId new_usage
                 some { updated_state with operations := (tenant_id, operation) :: updated_state.operations }
               else
                 none -- Quota exceeded
             | none => none -- Namespace doesn't exist
-        | ResourceOperation.read namespace_id resource_id =>
-          if !Namespace.belongsToActiveTenant state namespace_id then
+        | ResourceOperation.read nsId resource_id =>
+          if !NamespaceApi.belongsToActiveTenant state nsId then
             none -- Namespace doesn't belong to active tenant
           else
             some { state with operations := (tenant_id, operation) :: state.operations }
-        | ResourceOperation.write namespace_id resource_id =>
-          if !Namespace.belongsToActiveTenant state namespace_id then
+        | ResourceOperation.write nsId resource_id =>
+          if !NamespaceApi.belongsToActiveTenant state nsId then
             none -- Namespace doesn't belong to active tenant
           else
             some { state with operations := (tenant_id, operation) :: state.operations }
-        | ResourceOperation.delete namespace_id resource_id =>
-          if !Namespace.belongsToActiveTenant state namespace_id then
+        | ResourceOperation.delete nsId resource_id =>
+          if !NamespaceApi.belongsToActiveTenant state nsId then
             none -- Namespace doesn't belong to active tenant
           else
             some { state with operations := (tenant_id, operation) :: state.operations }
-        | ResourceOperation.list namespace_id =>
-          if !Namespace.belongsToActiveTenant state namespace_id then
+        | ResourceOperation.list nsId =>
+          if !NamespaceApi.belongsToActiveTenant state nsId then
             none -- Namespace doesn't belong to active tenant
           else
             some { state with operations := (tenant_id, operation) :: state.operations }
@@ -313,45 +299,45 @@ def noCrossTenantAccess (state : TenantState) : Prop :=
   ∀ (op : String × ResourceOperation) (tenant_id : String),
   op ∈ state.operations ∧ op.1 == tenant_id →
   match op.2 with
-  | ResourceOperation.create namespace_id _ =>
-    match Namespace.get state namespace_id with
+  | ResourceOperation.create nsId _ =>
+    match NamespaceApi.getNamespace state nsId with
     | some ns => ns.tenant_id == tenant_id
     | none => false
-  | ResourceOperation.read namespace_id _ =>
-    match Namespace.get state namespace_id with
+  | ResourceOperation.read nsId _ =>
+    match NamespaceApi.getNamespace state nsId with
     | some ns => ns.tenant_id == tenant_id
     | none => false
-  | ResourceOperation.write namespace_id _ =>
-    match Namespace.get state namespace_id with
+  | ResourceOperation.write nsId _ =>
+    match NamespaceApi.getNamespace state nsId with
     | some ns => ns.tenant_id == tenant_id
     | none => false
-  | ResourceOperation.delete namespace_id _ =>
-    match Namespace.get state namespace_id with
+  | ResourceOperation.delete nsId _ =>
+    match NamespaceApi.getNamespace state nsId with
     | some ns => ns.tenant_id == tenant_id
     | none => false
-  | ResourceOperation.list namespace_id =>
-    match Namespace.get state namespace_id with
+  | ResourceOperation.list nsId =>
+    match NamespaceApi.getNamespace state nsId with
     | some ns => ns.tenant_id == tenant_id
     | none => false
 
 /-- Invariant 2: All namespaces belong to existing tenants -/
 def allNamespacesBelongToExistingTenants (state : TenantState) : Prop :=
-  ∀ (ns : Namespace), ns ∈ state.namespaces → Tenant.exists state ns.tenant_id
+  ∀ (ns : NamespaceRow), ns ∈ state.namespaces → tenantExists state ns.tenant_id
 
 /-- Invariant 3: All usage entries correspond to existing namespaces -/
 def allUsageCorrespondsToExistingNamespaces (state : TenantState) : Prop :=
   ∀ (usage_entry : String × ResourceUsage), usage_entry ∈ state.usage →
-  Namespace.exists state usage_entry.1
+  NamespaceApi.namespaceExists state usage_entry.1
 
 /-- Invariant 4: All operations are by existing tenants -/
 def allOperationsByExistingTenants (state : TenantState) : Prop :=
   ∀ (op : String × ResourceOperation), op ∈ state.operations →
-  Tenant.exists state op.1
+  tenantExists state op.1
 
 /-- Invariant 5: Resource usage is within quotas -/
 def resourceUsageWithinQuotas (state : TenantState) : Prop :=
   ∀ (usage_entry : String × ResourceUsage), usage_entry ∈ state.usage →
-  match Namespace.get state usage_entry.1 with
+  match NamespaceApi.getNamespace state usage_entry.1 with
   | some ns => ResourceUsage.withinQuota usage_entry.2 ns.quota
   | none => false
 
@@ -396,20 +382,20 @@ def applyEvent (fsm : TenantFSM) (event : TenantEvent) : Option TenantFSM :=
 
 /-- Check if a tenant can access a namespace -/
 def canAccess (fsm : TenantFSM) (tenant_id : String) (namespace_id : String) : Bool :=
-  match Tenant.get fsm.state tenant_id with
+  match getTenant fsm.state tenant_id with
   | some tenant =>
-    if !tenant.isActive then
+    if !tenantIsActive tenant then
       false
     else
-      match Namespace.get fsm.state namespace_id with
+      match NamespaceApi.getNamespace fsm.state namespace_id with
       | some ns => ns.tenant_id == tenant_id
       | none => false
   | none => false
 
 /-- Get all namespaces accessible to a tenant -/
-def getAccessibleNamespaces (fsm : TenantFSM) (tenant_id : String) : List Namespace :=
+def getAccessibleNamespaces (fsm : TenantFSM) (tenant_id : String) : List NamespaceRow :=
   if fsm.canAccess tenant_id "" then -- Simplified check
-    Namespace.getForTenant fsm.state tenant_id
+    NamespaceApi.getForTenant fsm.state tenant_id
   else
     []
 

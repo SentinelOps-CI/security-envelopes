@@ -1,4 +1,4 @@
-use clap::{App, Arg};
+use clap::Parser;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -6,8 +6,8 @@ use std::path::Path;
 
 use policyengine::{
     crypto::{Crypto, KeyManager, KeyType},
-    policy::{Policy, PolicyBuilder, builders},
     error::PolicyEngineError,
+    policy::{builders, Policy, PolicyBuilder},
 };
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -62,50 +62,31 @@ struct PolicySignature {
     policy_hash: String,
 }
 
+#[derive(Parser, Debug)]
+#[command(name = "rbac-gen", version, about = "Generate signed WASM policy from YAML")]
+struct Args {
+    /// Input YAML policy file
+    #[arg(short, long)]
+    input: String,
+    /// Output directory
+    #[arg(short, long, default_value = ".")]
+    output: String,
+    /// Signing key name
+    #[arg(short, long, default_value = "default")]
+    key: String,
+    /// Generate a new signing key
+    #[arg(long)]
+    generate_key: bool,
+}
+
 fn main() -> Result<(), PolicyEngineError> {
-    let matches = App::new("rbac-gen")
-        .version("1.0")
-        .about("Generate signed WASM policy from YAML")
-        .arg(
-            Arg::with_name("input")
-                .short("i")
-                .long("input")
-                .value_name("FILE")
-                .help("Input YAML policy file")
-                .required(true)
-                .takes_value(true),
-        )
-        .arg(
-            Arg::with_name("output")
-                .short("o")
-                .long("output")
-                .value_name("DIR")
-                .help("Output directory")
-                .default_value(".")
-                .takes_value(true),
-        )
-        .arg(
-            Arg::with_name("key")
-                .short("k")
-                .long("key")
-                .value_name("KEY_NAME")
-                .help("Signing key name")
-                .default_value("default")
-                .takes_value(true),
-        )
-        .arg(
-            Arg::with_name("generate-key")
-                .long("generate-key")
-                .help("Generate new signing key"),
-        )
-        .get_matches();
+    let args = Args::parse();
+    let input_file = &args.input;
+    let output_dir = &args.output;
+    let key_name = &args.key;
+    let generate_key = args.generate_key;
 
-    let input_file = matches.value_of("input").unwrap();
-    let output_dir = matches.value_of("output").unwrap();
-    let key_name = matches.value_of("key").unwrap();
-    let generate_key = matches.is_present("generate-key");
-
-    println!("🔐 RBAC Policy Generator");
+    println!("RBAC Policy Generator");
     println!("Input: {}", input_file);
     println!("Output: {}", output_dir);
     println!("Key: {}", key_name);
@@ -121,12 +102,12 @@ fn main() -> Result<(), PolicyEngineError> {
     let mut key_manager = KeyManager::new();
     
     if generate_key {
-        println!("🔑 Generating new signing key: {}", key_name);
+        println!("Generating new signing key: {}", key_name);
         key_manager.generate_key(key_name, KeyType::Ed25519)?;
     } else {
         // Try to load existing key or generate default
         if key_manager.get_key(key_name).is_none() {
-            println!("🔑 Generating default signing key: {}", key_name);
+            println!("Generating default signing key: {}", key_name);
             key_manager.generate_key(key_name, KeyType::Ed25519)?;
         }
     }
@@ -157,25 +138,25 @@ fn main() -> Result<(), PolicyEngineError> {
     // Write WASM module
     let wasm_path = output_path.join("policy.wasm");
     fs::write(&wasm_path, &wasm_bytes)?;
-    println!("✅ WASM module written: {}", wasm_path.display());
+    println!("WASM module written: {}", wasm_path.display());
 
     // Write signature
     let sig_path = output_path.join("sig.json");
     let sig_json = serde_json::to_string_pretty(&policy_signature)?;
     fs::write(&sig_path, sig_json)?;
-    println!("✅ Signature written: {}", sig_path.display());
+    println!("Signature written: {}", sig_path.display());
 
     // Write policy metadata
     let metadata_path = output_path.join("policy.json");
     let policy_json = serde_json::to_string_pretty(&policy)?;
     fs::write(&metadata_path, policy_json)?;
-    println!("✅ Policy metadata written: {}", metadata_path.display());
+    println!("Policy metadata written: {}", metadata_path.display());
 
     // Write verification script
     let verify_script = generate_verification_script(&policy_signature);
     let verify_path = output_path.join("verify.py");
     fs::write(&verify_path, verify_script)?;
-    println!("✅ Verification script written: {}", verify_path.display());
+    println!("Verification script written: {}", verify_path.display());
 
     println!("\n🎉 Policy generation complete!");
     println!("Files generated:");
@@ -303,12 +284,12 @@ def verify_policy():
     
     # Verify hash matches
     if wasm_hash != sig_data['policy_hash']:
-        print("❌ Policy hash mismatch!")
+        print("Policy hash mismatch!")
         print(f"Expected: {{sig_data['policy_hash']}}")
         print(f"Actual:   {{wasm_hash}}")
         return False
     
-    print("✅ Policy verification successful!")
+    print("Policy verification successful!")
     print(f"Algorithm: {{sig_data['algorithm']}}")
     print(f"Timestamp: {{sig_data['timestamp']}}")
     print(f"Hash: {{wasm_hash}}")

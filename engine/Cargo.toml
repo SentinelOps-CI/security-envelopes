@@ -27,6 +27,7 @@ sha2.workspace = true
 
 # Async runtime
 tokio.workspace = true
+num_cpus.workspace = true
 
 # HTTP/gRPC support
 axum.workspace = true
@@ -55,17 +56,15 @@ hex.workspace = true
 # Bincode
 bincode.workspace = true
 
-# Testing
-criterion.workspace = true
-
 [dev-dependencies]
 tokio-test.workspace = true
 mockall.workspace = true
+criterion.workspace = true
 
 [features]
-default = ["sgx", "sev"]
-sgx = ["sgx-tstd"]
-sev = ["sev-guest"]
+default = []
+sgx = []
+sev = []
 bench = []
 
 [lib]
@@ -84,15 +83,6 @@ path = "src/bin/rbac_gen.rs"
 name = "attest-verify"
 path = "src/bin/attest_verify.rs"
 
-[profile.release]
-opt-level = 3
-lto = true
-codegen-units = 1
-panic = "abort"
-
-[profile.dev]
-opt-level = 0
-debug = true
-
-[workspace]
-members = ["."] 
+[[bench]]
+name = "smoke"
+harness = false

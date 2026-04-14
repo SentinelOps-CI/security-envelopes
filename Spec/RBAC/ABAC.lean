@@ -17,7 +17,6 @@ import RBAC.Core
 import Mathlib.Data.Set.Basic
 import Mathlib.Data.List.Basic
 import Mathlib.Logic.Basic
-import Mathlib.Data.Time.Basic
 
 namespace RBAC.ABAC
 
@@ -304,7 +303,7 @@ structure AdvancedABACPolicy where
   deriving DecidableEq, Repr
 
 /-- Advanced ABAC policy evaluation -/
-namespace AdvancedABACPolicy
+namespace AdvancedABACEval
 
 /-- Get all advanced ABAC roles assigned to a principal -/
 def getAssignedRoles (policy : AdvancedABACPolicy) (principal : ABACPrincipal) : List AdvancedABACRole :=
@@ -315,9 +314,12 @@ def getAssignedRoles (policy : AdvancedABACPolicy) (principal : ABACPrincipal) :
 
 /-- Evaluate permissions in priority order -/
 def evaluatePermissions (policy : AdvancedABACPolicy) (principal : ABACPrincipal) (scope : Scope) : Option Permission :=
-  let roles := policy.getAssignedRoles principal
-  let allPermissions := roles.bind (fun r => r.permissions)
-  let sortedPermissions := allPermissions.sortBy (fun p1 p2 => compare p1.priority p2.priority)
+  let roles := getAssignedRoles policy principal
+  let allPermissions := roles.flatMap (fun r => r.permissions)
+  let sortedPermissions := allPermissions.sortBy (fun p1 p2 =>
+    if p1.priority < p2.priority then Ordering.lt
+    else if p1.priority > p2.priority then Ordering.gt
+    else Ordering.eq)
 
   -- Find the first matching permission
   sortedPermissions.find? (fun abacPerm =>
@@ -327,25 +329,25 @@ def evaluatePermissions (policy : AdvancedABACPolicy) (principal : ABACPrincipal
 
 /-- Check if a principal can access a scope with advanced ABAC -/
 def canAccess (policy : AdvancedABACPolicy) (principal : ABACPrincipal) (scope : Scope) : Bool :=
-  match policy.evaluatePermissions principal scope with
-  | some (Permission.allow s) => s.matches scope
-  | some (Permission.deny s) => false
+  match evaluatePermissions policy principal scope with
+  | some (Permission.allow s) => ScopeOps.matches s scope
+  | some (Permission.deny _) => false
   | none =>
     -- Use default action
     match policy.default_action with
-    | Permission.allow s => s.matches scope
-    | Permission.deny s => false
+    | Permission.allow s => ScopeOps.matches s scope
+    | Permission.deny _ => false
 
 /-- Get all applicable permissions for a principal and scope -/
 def getApplicablePermissions (policy : AdvancedABACPolicy) (principal : ABACPrincipal) (scope : Scope) : List AdvancedABACPermission :=
-  let roles := policy.getAssignedRoles principal
-  let allPermissions := roles.bind (fun r => r.permissions)
+  let roles := getAssignedRoles policy principal
+  let allPermissions := roles.flatMap (fun r => r.permissions)
   allPermissions.filter (fun abacPerm =>
     match abacPerm.condition with
     | some condition => AdvancedPredicate.evaluate condition principal
     | none => true)
 
-end AdvancedABACPolicy
+end AdvancedABACEval
 
 /-- Policy builder for advanced ABAC -/
 namespace AdvancedPolicyBuilder

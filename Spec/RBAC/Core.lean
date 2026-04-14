@@ -86,7 +86,7 @@ structure ABACPolicy where
   deriving DecidableEq, Repr
 
 /-- Helper functions for working with principals -/
-namespace Principal
+namespace PrincipalOps
 
 /-- Get an attribute value for a principal -/
 def getAttribute (p : Principal) (key : String) : Option String :=
@@ -94,16 +94,16 @@ def getAttribute (p : Principal) (key : String) : Option String :=
 
 /-- Check if a principal has a specific attribute -/
 def hasAttribute (p : Principal) (key : String) (value : String) : Bool :=
-  p.getAttribute key == some value
+  getAttribute p key == some value
 
 /-- Add an attribute to a principal -/
 def addAttribute (p : Principal) (key : String) (value : String) : Principal :=
   { p with attributes := (key, value) :: p.attributes }
 
-end Principal
+end PrincipalOps
 
 /-- Helper functions for working with scopes -/
-namespace Scope
+namespace ScopeOps
 
 /-- Check if a scope matches another scope (including wildcards) -/
 def matches (s1 s2 : Scope) : Bool :=
@@ -125,26 +125,26 @@ def isMoreSpecific (s1 s2 : Scope) : Bool :=
     n1 == n2 && p1.length > p2.length
   | _, _ => false
 
-end Scope
+end ScopeOps
 
 /-- Helper functions for working with attribute predicates -/
-namespace AttributePredicate
+namespace AttrPredicateOps
 
 /-- Evaluate an attribute predicate against a principal -/
 def evaluate (pred : AttributePredicate) (principal : Principal) : Bool :=
   match pred with
-  | equals key value => principal.hasAttribute key value
-  | not_equals key value => !principal.hasAttribute key value
+  | equals key value => PrincipalOps.hasAttribute principal key value
+  | not_equals key value => !PrincipalOps.hasAttribute principal key value
   | in_list key values =>
-    match principal.getAttribute key with
+    match PrincipalOps.getAttribute principal key with
     | some v => values.contains v
     | none => false
   | greater_than key value =>
-    match principal.getAttribute key with
+    match PrincipalOps.getAttribute principal key with
     | some v => v > value
     | none => false
   | less_than key value =>
-    match principal.getAttribute key with
+    match PrincipalOps.getAttribute principal key with
     | some v => v < value
     | none => false
   | and left right => evaluate left principal && evaluate right principal
@@ -163,10 +163,10 @@ def isDecidable (pred : AttributePredicate) : Bool :=
   | or left right => isDecidable left && isDecidable right
   | not pred => isDecidable pred
 
-end AttributePredicate
+end AttrPredicateOps
 
 /-- Core RBAC permission checking -/
-namespace Policy
+namespace PolicyOps
 
 /-- Get all roles assigned to a principal -/
 def getAssignedRoles (policy : Policy) (principal : Principal) : List Role :=
@@ -177,33 +177,34 @@ def getAssignedRoles (policy : Policy) (principal : Principal) : List Role :=
 
 /-- Check if a principal has a specific permission -/
 def hasPermission (policy : Policy) (principal : Principal) (scope : Scope) : Bool :=
-  let roles := policy.getAssignedRoles principal
-  let permissions := roles.bind (fun r => r.permissions)
+  let roles := getAssignedRoles policy principal
+  let permissions := roles.flatMap (fun r => r.permissions)
   permissions.any (fun perm =>
     match perm with
-    | Permission.allow s => s.matches scope
-    | Permission.deny s => s.matches scope)
+    | Permission.allow s => ScopeOps.matches s scope
+    | Permission.deny s => ScopeOps.matches s scope)
 
 /-- Check if a permission is explicitly denied -/
 def isDenied (policy : Policy) (principal : Principal) (scope : Scope) : Bool :=
-  let roles := policy.getAssignedRoles principal
-  let permissions := roles.bind (fun r => r.permissions)
+  let roles := getAssignedRoles policy principal
+  let permissions := roles.flatMap (fun r => r.permissions)
   permissions.any (fun perm =>
     match perm with
-    | Permission.deny s => s.matches scope
+    | Permission.deny s => ScopeOps.matches s scope
     | Permission.allow _ => false)
 
 /-- Check if a principal can access a scope (allow unless denied) -/
 def canAccess (policy : Policy) (principal : Principal) (scope : Scope) : Bool :=
-  if policy.isDenied principal scope then
+  if isDenied policy principal scope then
     false
   else
-    policy.hasPermission principal scope
+    hasPermission policy principal scope
 
-end Policy
+end PolicyOps
 
-/-- ABAC policy permission checking -/
-namespace ABACPolicy
+/-- ABAC policy permission checking (functions must live outside the `ABACPolicy`
+structure name to avoid namespace collisions in Lean 4.17+) -/
+namespace ABACPolicyEval
 
 /-- Get all ABAC roles assigned to a principal -/
 def getAssignedRoles (policy : ABACPolicy) (principal : Principal) : List ABACRole :=
@@ -214,48 +215,48 @@ def getAssignedRoles (policy : ABACPolicy) (principal : Principal) : List ABACRo
 
 /-- Check if a principal has a specific ABAC permission -/
 def hasPermission (policy : ABACPolicy) (principal : Principal) (scope : Scope) : Bool :=
-  let roles := policy.getAssignedRoles principal
-  let permissions := roles.bind (fun r => r.permissions)
+  let roles := getAssignedRoles policy principal
+  let permissions := roles.flatMap (fun r => r.permissions)
   permissions.any (fun abacPerm =>
     match abacPerm.condition with
     | some condition =>
-      if AttributePredicate.evaluate condition principal then
+      if AttrPredicateOps.evaluate condition principal then
         match abacPerm.permission with
-        | Permission.allow s => s.matches scope
-        | Permission.deny s => s.matches scope
+        | Permission.allow s => ScopeOps.matches s scope
+        | Permission.deny s => ScopeOps.matches s scope
       else
         false
     | none =>
       match abacPerm.permission with
-      | Permission.allow s => s.matches scope
-      | Permission.deny s => s.matches scope)
+      | Permission.allow s => ScopeOps.matches s scope
+      | Permission.deny s => ScopeOps.matches s scope)
 
 /-- Check if an ABAC permission is explicitly denied -/
 def isDenied (policy : ABACPolicy) (principal : Principal) (scope : Scope) : Bool :=
-  let roles := policy.getAssignedRoles principal
-  let permissions := roles.bind (fun r => r.permissions)
+  let roles := getAssignedRoles policy principal
+  let permissions := roles.flatMap (fun r => r.permissions)
   permissions.any (fun abacPerm =>
     match abacPerm.condition with
     | some condition =>
-      if AttributePredicate.evaluate condition principal then
+      if AttrPredicateOps.evaluate condition principal then
         match abacPerm.permission with
-        | Permission.deny s => s.matches scope
+        | Permission.deny s => ScopeOps.matches s scope
         | Permission.allow _ => false
       else
         false
     | none =>
       match abacPerm.permission with
-      | Permission.deny s => s.matches scope
+      | Permission.deny s => ScopeOps.matches s scope
       | Permission.allow _ => false)
 
 /-- Check if a principal can access a scope with ABAC (allow unless denied) -/
 def canAccess (policy : ABACPolicy) (principal : Principal) (scope : Scope) : Bool :=
-  if policy.isDenied principal scope then
+  if isDenied policy principal scope then
     false
   else
-    policy.hasPermission principal scope
+    hasPermission policy principal scope
 
-end ABACPolicy
+end ABACPolicyEval
 
 /-- Utility functions for policy construction -/
 namespace PolicyBuilder

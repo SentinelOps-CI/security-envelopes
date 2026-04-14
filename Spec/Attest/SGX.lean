@@ -12,7 +12,6 @@ and proving verify_quote = RFC spec compliance.
 -/
 
 import Attest.Quote
-import Mathlib.Data.ByteArray
 import Mathlib.Data.Nat.Basic
 import Mathlib.Data.String.Basic
 import Mathlib.Logic.Basic

@@ -1,6 +1,6 @@
 # Contributing to Security Envelopes
 
-Thank you for your interest in contributing to Security Envelopes! This document provides guidelines and information for contributors.
+Thank you for your interest in contributing. This document describes setup, expectations, and how to run the same checks as CI.
 
 ## Table of Contents
 
@@ -23,16 +23,16 @@ This project and everyone participating in it is governed by our Code of Conduct
 
 ### Prerequisites
 
-- **Lean 4.0+** - Formal verification framework
-- **Rust 1.70+** - Systems programming language
-- **Python 3.9+** - Compliance bundle generation
-- **Node.js 18+** - Development tooling
-- **Go 1.21+** - Language bindings
-- **Docker** - Containerization and testing
+- **Lean** — [`lean-toolchain`](lean-toolchain); install via [elan](https://github.com/leanprover/elan)
+- **Rust** — [`rust-toolchain.toml`](rust-toolchain.toml) (currently 1.88)
+- **Python 3.12+** — bundle tooling via [`pyproject.toml`](pyproject.toml)
+- **Node.js 18+** — only if you work on [`bindings/node`](bindings/node); CI validates the crate with `cargo check`
+- **Go 1.21+** — only if you work on [`bindings/go`](bindings/go)
+- **Docker** — optional; see [`docker-compose.jepsen.yml`](docker-compose.jepsen.yml) and Dockerfiles in the repo root
 
 ### Development Setup
 
-1. **Fork the repository**
+1. **Fork and clone**
 
    ```bash
    git clone https://github.com/your-username/security-envelopes.git
@@ -42,283 +42,186 @@ This project and everyone participating in it is governed by our Code of Conduct
 2. **Install dependencies**
 
    ```bash
-   # Install Lean
+   # Lean (elan)
    curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh
 
-   # Install Rust
+   # Rust (rustup)
    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
-   # Install Python dependencies
-   pip install -r requirements.txt
+   # Python (editable install for the bundle package)
+   pip install -e ".[dev]"
 
-   # Install Node.js dependencies (if working on bindings)
-   cd bindings/node && npm install
+   # Node bindings (optional): align Neon/npm with the crate before `npm install`
    ```
 
-3. **Build the project**
+3. **Build**
+
    ```bash
    lake build
+   cargo fmt --check
+   cargo clippy --workspace --all-targets -- -D warnings
    cargo build
    ```
 
+4. **Run checks**
+
+   ```bash
+   lake exe test_rbac && lake exe test_tenant && lake exe test_attest
+   cargo test --workspace
+   ruff check bundle scripts tests
+   pytest tests/ -v
+   ```
+
+### Pre-commit (recommended)
+
+Install [pre-commit](https://pre-commit.com) and enable hooks once per clone:
+
+```bash
+pip install pre-commit
+pre-commit install
+pre-commit run --all-files
+```
+
+### Architecture overview
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the doc index [docs/README.md](docs/README.md).
+
 ## Contributing Guidelines
 
-### Types of Contributions
+### Types of contributions
 
-We welcome contributions in the following areas:
+- Formal specifications (Lean)
+- Policy engine (Rust / WASM)
+- Language bindings (Go, Node, Python)
+- Compliance bundle and tooling (Python)
+- Documentation and tests
+- CI and developer experience
 
-- **Formal Specifications**: Lean proofs and formal verification
-- **Policy Engine**: Rust/WASM implementation improvements
-- **Language Bindings**: Go, Node.js, Python integrations
-- **Compliance Framework**: Bundle generation and reporting
-- **Documentation**: API docs, tutorials, and guides
-- **Testing**: Unit tests, integration tests, chaos testing
-- **CI/CD**: GitHub Actions improvements
-- **Security**: Vulnerability fixes and security enhancements
+### Before you start
 
-### Before You Start
-
-1. **Check existing issues** - Search for existing issues or discussions
-2. **Create an issue** - For significant changes, create an issue first
-3. **Discuss the approach** - Get feedback on your proposed solution
-4. **Follow the coding standards** - Ensure your code meets our standards
+1. Search existing issues and PRs
+2. For larger changes, open an issue to agree on direction
+3. Match existing style and abstractions in the area you touch
 
 ## Pull Request Process
 
-### Creating a Pull Request
+### Creating a pull request
 
-1. **Create a feature branch**
+1. **Branch**
 
    ```bash
    git checkout -b feature/your-feature-name
    ```
 
-2. **Make your changes**
+2. **Change, test, document** — see [Testing](#testing) and [Documentation](#documentation).
 
-   - Follow the coding standards
-   - Add appropriate tests
-   - Update documentation
-
-3. **Test your changes**
+3. **Verify locally** (same categories as CI)
 
    ```bash
-   # Run all tests
-   lake test
-   cargo test
+   lake build
+   lake exe test_rbac && lake exe test_tenant && lake exe test_attest
+   cargo fmt --check
+   cargo clippy --workspace --all-targets -- -D warnings
+   cargo test --workspace
+   ruff check bundle scripts tests
    pytest tests/
-
-   # Run specific test suites
-   lake test Spec.Tests.RBAC
-   cargo test --package policy-engine
    ```
 
-4. **Commit your changes**
+   Optional, when relevant:
 
    ```bash
-   git add .
-   git commit -m "feat: add your feature description"
+   cargo deny check
+   cargo audit
    ```
 
-5. **Push and create PR**
-   ```bash
-   git push origin feature/your-feature-name
-   ```
+4. **Commit** — [Conventional commits](#commit-message-format) are preferred.
 
-### Pull Request Requirements
+5. **Push and open a PR** against the default branch.
 
-- **Title**: Clear, descriptive title
-- **Description**: Detailed description of changes
-- **Tests**: All tests must pass
-- **Documentation**: Update relevant documentation
-- **Formal Verification**: New features must include formal proofs
-- **Security Review**: Security-sensitive changes require review
+### Pull request expectations
 
-### Review Process
+- Clear title and description
+- Tests or specs updated when behavior changes
+- Docs updated when user-facing behavior or workflows change
+- Security-sensitive changes: describe threat model and review needs in the PR
 
-1. **Automated Checks**: CI/CD pipeline must pass
-2. **Code Review**: At least one maintainer approval required
-3. **Security Review**: Security team review for sensitive changes
-4. **Final Approval**: Maintainer approval for merge
+### Review process
+
+1. Automated workflows must pass (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#ci-gates))
+2. Maintainer review as needed for the area
 
 ## Code Standards
 
-### General Principles
+### General principles
 
-- **Security First**: All code must prioritize security
-- **Formal Verification**: Critical components must have formal proofs
-- **Performance**: Maintain sub-millisecond latency requirements
-- **Documentation**: Comprehensive documentation for all public APIs
-- **Testing**: High test coverage with property-based testing
+- Prefer small, reviewable changes
+- Security-sensitive paths deserve explicit review and tests
+- Document public APIs and non-obvious invariants
+- Avoid committing secrets, tokens, or large generated artifacts unless the repo already tracks them intentionally
 
-### Language-Specific Standards
+### Language-specific notes
 
-#### Lean (Formal Specifications)
+#### Lean
 
-```lean
--- Use clear, descriptive theorem names
-theorem rbac_soundness : ∀ (p : Principal) (s : Scope) (pol : Policy),
-  hasPermission p s pol → validPermission p s pol
+Use clear names and module structure consistent with `Spec/`. Prefer Mathlib idioms already used in the tree.
 
--- Include comprehensive documentation
-/--
-  Soundness theorem for RBAC system.
-  Ensures that all granted permissions are valid.
--/
-```
+#### Rust
 
-#### Rust (Policy Engine)
+The main crate is **`policyengine`** (`engine/`). Use `cargo clippy` with `-D warnings` before pushing.
 
-```rust
-// Use idiomatic Rust with safety guarantees
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Policy {
-    pub roles: HashMap<RoleId, Role>,
-    pub permissions: HashSet<Permission>,
-}
+#### Python
 
-// Include comprehensive error handling
-#[derive(Debug, thiserror::Error)]
-pub enum PolicyError {
-    #[error("Invalid role: {0}")]
-    InvalidRole(String),
-    #[error("Permission denied: {0}")]
-    PermissionDenied(String),
-}
-```
+Type hints and `ruff`/`pytest` as configured in `pyproject.toml`.
 
-#### Python (Compliance Bundle)
+### Commit message format
 
-```python
-# Use type hints and comprehensive docstrings
-def generate_compliance_bundle(
-    config: Dict[str, Any],
-    output_path: Path
-) -> bool:
-    """
-    Generate comprehensive compliance bundle.
-
-    Args:
-        config: Configuration dictionary
-        output_path: Output file path
-
-    Returns:
-        True if successful, False otherwise
-
-    Raises:
-        RuntimeError: If bundle generation fails
-    """
-```
-
-### Commit Message Format
-
-Use conventional commit format:
+Conventional style:
 
 ```
 type(scope): description
 
 [optional body]
-
-[optional footer]
 ```
 
-Types:
-
-- `feat`: New feature
-- `fix`: Bug fix
-- `docs`: Documentation changes
-- `style`: Code style changes
-- `refactor`: Code refactoring
-- `test`: Test changes
-- `chore`: Maintenance tasks
+Common types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`.
 
 ## Testing
 
-### Test Requirements
+### What to run
 
-- **Unit Tests**: 95%+ coverage for all components
-- **Integration Tests**: End-to-end functionality testing
-- **Property Tests**: Property-based testing with QuickCheck/Hypothesis
-- **Chaos Testing**: Jepsen framework for distributed system testing
-- **Security Tests**: OWASP test suite compliance
-- **Performance Tests**: Benchmark testing for latency requirements
+| Area | Command |
+|------|---------|
+| Lean smoke | `lake exe test_rbac`, `lake exe test_tenant`, `lake exe test_attest` |
+| Rust | `cargo test --workspace` (narrow with `cargo test -p policyengine`) |
+| Python | `pytest tests/` |
+| Policy YAML | `python scripts/policy_lint.py examples/*/policy.yaml` |
 
-### Running Tests
-
-```bash
-# Run all tests
-lake test
-cargo test
-pytest tests/
-
-# Run specific test suites
-lake test Spec.Tests.RBAC
-cargo test --package policy-engine -- --nocapture
-pytest tests/test_rbac.py -v
-
-# Run chaos testing
-docker-compose -f docker-compose.jepsen.yml up -d
-./chaos-scripts/network-partition.sh
-```
+Chaos / Jepsen helpers under [`chaos-scripts/`](chaos-scripts/) are optional and environment-specific.
 
 ## Documentation
 
-### Documentation Standards
+Keep these aligned when you change workflows, layout, or formal specs:
 
-- **API Documentation**: Complete OpenAPI specifications
-- **Code Comments**: Comprehensive inline documentation
-- **Architecture Docs**: System design and architecture
-- **User Guides**: Step-by-step usage instructions
-- **Developer Guides**: Setup and development workflows
-
-### Documentation Updates
-
-- Update relevant documentation for all changes
-- Include code examples and use cases
-- Maintain consistency across all documentation
-- Use clear, concise language
+| File | Purpose |
+|------|---------|
+| [README.md](README.md) | Overview and quick start |
+| [docs/README.md](docs/README.md) | Documentation index |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components and CI |
+| [TRACEABILITY.md](TRACEABILITY.md) | Lean ↔ Rust / automation |
+| [SECURITY.md](SECURITY.md) | Reporting and supply chain |
+| [scripts/README.md](scripts/README.md) | Policy linter |
 
 ## Security
 
-### Security Guidelines
+- Do not open public issues for undisclosed vulnerabilities; see [SECURITY.md](SECURITY.md).
+- Follow secure dependency practices; `Cargo.lock` is tracked for reproducible Rust builds.
 
-- **No Secrets**: Never commit secrets or sensitive data
-- **Vulnerability Reporting**: Report security issues privately
-- **Code Review**: All changes require security review
-- **Dependency Scanning**: Regular dependency vulnerability scanning
-- **Formal Verification**: Critical security properties must be formally verified
+## Questions and support
 
-### Reporting Security Issues
-
-For security issues, please:
-
-1. **Do not** create a public issue
-2. Email security@security-envelopes.org
-3. Include detailed description and reproduction steps
-4. Allow time for investigation and response
-
-## Questions and Support
-
-### Getting Help
-
-- **Issues**: Use GitHub issues for bug reports and feature requests
-- **Discussions**: Use GitHub Discussions for questions and ideas
-- **Documentation**: Check the documentation first
-- **Community**: Join our community channels
-
-### Community Guidelines
-
-- Be respectful and inclusive
-- Help others learn and contribute
-- Follow the code of conduct
-- Provide constructive feedback
+Use GitHub issues for bugs and feature requests. For broader design discussion, use GitHub Discussions if enabled on the repository.
 
 ## Recognition
 
-Contributors will be recognized in:
+Contributors are credited via GitHub and release notes when applicable.
 
-- **Contributors list** on GitHub
-- **Release notes** for significant contributions
-- **Documentation** for major features
-- **Community acknowledgments**
-
-Thank you for contributing to Security Envelopes!
+Thank you for contributing.

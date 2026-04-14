@@ -1,0 +1,14 @@
+# AMD SEV-oriented image (same layout as main image; customize kernel/hypervisor at deploy time)
+FROM rust:1.88-slim AS builder
+RUN apt-get update && apt-get install -y build-essential pkg-config libssl-dev curl \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY . .
+RUN cargo build --release -p policyengine
+
+FROM debian:12-slim
+RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=builder /app/target/release/policyengine-server /usr/local/bin/policyengine-server
+EXPOSE 8080
+CMD ["policyengine-server"]

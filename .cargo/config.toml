@@ -1,0 +1,6 @@
+# Workspace-local Cargo config. Keep builds reproducible: avoid global target-cpu=native here.
+
+[target.wasm32-wasi]
+# Add linker flags here if your platform needs them for WASM builds.
+
+[target.wasm32-unknown-unknown]

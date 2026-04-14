@@ -1,0 +1,35 @@
+name: Python bindings (PyO3)
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - "bindings/python/**"
+      - "engine/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+  pull_request:
+    branches: [main]
+    paths:
+      - "bindings/python/**"
+      - "engine/**"
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.88.0
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - name: cargo check (policyengine-python)
+        run: cargo check --manifest-path bindings/python/Cargo.toml
