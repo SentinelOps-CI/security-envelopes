@@ -20,7 +20,7 @@ thiserror = "1.0"
 anyhow = "1.0"
 
 # WASM runtime
-wasmtime = "15.0"
+wasmtime = "43.0"
 wasmtime-wasi = "15.0"
 
 # Cryptography
