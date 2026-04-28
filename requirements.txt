@@ -346,7 +346,7 @@ pyspellchecker>=0.7.0
 langdetect>=1.0.9
 
 # Translation
-googletrans>=4.0.0
+googletrans>=4.0.2
 
 # Sentiment analysis
 vaderSentiment>=3.3.0
